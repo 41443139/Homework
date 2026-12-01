@@ -262,9 +262,9 @@ template <class T>
 ChainNode<Term>* Polynomial<T>::av = 0;
 int main() {
     Polynomial<int> p1, p2;
-    cout << "請輸入多項式 P1 (格式: 項數 n c1 e1 c2 e2 ...): ";
+    cout << "請輸入多項式 P1 (項數n c1 e1 c2 e2): ";
     cin >> p1;
-    cout << "請輸入多項式 P2 (格式: 項數 n c1 e1 c2 e2 ...): ";
+    cout << "請輸入多項式 P2 (項數n c1 e1 c2 e2): ";
     cin >> p2;
     cout << "\nP1 = " << p1 << endl;
     cout << "P2 = " << p2 << endl;
@@ -276,6 +276,5 @@ int main() {
     cout << "P1 * P2 = " << pMul << endl;
     float x = 2.0f;
     cout << "P1(" << x << ") = " << p1.Evaluate(x) << endl;
-
     return 0;
 }
