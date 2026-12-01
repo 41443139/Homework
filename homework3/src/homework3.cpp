@@ -80,14 +80,12 @@ private:
     }
     void InsertTerm(int c, int e) {
         if (c == 0) return;
-
         ChainNode<Term>* prev = header;
         ChainNode<Term>* cur = header->link;
         while (cur != header && cur->data.exp > e) {
             prev = cur;
             cur = cur->link;
         }
-
         if (cur != header && cur->data.exp == e) {
             cur->data.coef += c;
             if (cur->data.coef == 0) {
@@ -104,7 +102,6 @@ private:
             prev->link = p;
         }
     }
-
 public:
     typedef ChainIterator<Term> iterator;
 
@@ -263,26 +260,20 @@ public:
 };
 template <class T>
 ChainNode<Term>* Polynomial<T>::av = 0;
-
 int main() {
     Polynomial<int> p1, p2;
-
     cout << "請輸入多項式 P1 (格式: 項數 n c1 e1 c2 e2 ...): ";
     cin >> p1;
     cout << "請輸入多項式 P2 (格式: 項數 n c1 e1 c2 e2 ...): ";
     cin >> p2;
-
     cout << "\nP1 = " << p1 << endl;
     cout << "P2 = " << p2 << endl;
-
     Polynomial<int> pAdd = p1 + p2;
     Polynomial<int> pSub = p1 - p2;
     Polynomial<int> pMul = p1 * p2;
-
     cout << "P1 + P2 = " << pAdd << endl;
     cout << "P1 - P2 = " << pSub << endl;
     cout << "P1 * P2 = " << pMul << endl;
-
     float x = 2.0f;
     cout << "P1(" << x << ") = " << p1.Evaluate(x) << endl;
 
