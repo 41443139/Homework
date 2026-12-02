@@ -40,7 +40,7 @@ public:
 template <class T>
 class Polynomial {
 private:
-    ChainNode<Term>* header;        /
+    ChainNode<Term>* header;        
     static ChainNode<Term>* av;   
     ChainNode<Term>* GetNode() {
         ChainNode<Term>* x;
