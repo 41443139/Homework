@@ -1,32 +1,31 @@
 # 41443139
 
-**作業3**
+**作業4**
 
 ## 解題說明
 
-這題要我用了**環狀鏈結串列（Circular Linked List）**來寫一個多項式類別 Polynomial。每一個非零項放在一個節點裡，最前面放一個 header 節點，最後一個節點再接回 header，繞成一個圈。節點用完不是直接丟掉，而是丟進**可用空間串列（`av`）**，之後要新節點就先從這裡拿，沒有才 `new`。功能有加、減、乘、代入 x 求值，還有輸入 `>>`、輸出 `<<` 的運算子重載。
+這題要我們用**鏈結串列**來做**稀疏矩陣（Sparse Matrix）**。稀疏矩陣就是大部分位置都是 0 的矩陣，如果用二維陣列存會浪費很多空間，所以這次只幫「不是 0 的位置」各開一個節點。每個節點記錄它的列號 `row`、行號 `col`、值 `value`，還有兩個指標：`right` 指向同一列的下一個節點，`down` 指向同一行的下一個節點。
+
+矩陣最前面有一個 header 節點，它的 `row`、`col` 拿來存整個矩陣的列數跟行數。`right` 鏈從 header 出發，一列一列走完再接回 header；`down` 鏈也是從 header 出發，一行一行走完再接回 header，兩條都是環狀的。節點用完之後不直接丟掉，而是放進**可用空間串列（`av`）**，之後要新節點先從這裡拿。功能有加法、減法、乘法、轉置、輸入 `>>`、輸出 `<<`，還有複製建構子、`operator=`、解構子。
 
 ### 解題策略
 
 1. 資料結構怎麼設計：
-   - Term：一個項，放係數（coef）跟次方（exp）
-   - ChainNode：鏈結節點，放資料 `data` 跟指向下一個節點的 `link`
-   - ChainIterator：迭代器，有 `*`、`->`、`++`、`==`、`!=`，拿來一個一個走訪串列
-   - Polynomial：裡面有一個 header 節點（`coef = 0`、`exp = -1`），最後一個節點的 `link` 指回 header。項目都照次方由大到小（降冪）排好
-   - `av`：`static` 成員，專門放被回收的節點
+   - MatrixNode：矩陣的節點，有 `row`、`col`、`value`、`right`、`down`，全部設成 public（用 `struct`），這樣不用寫一堆 `friend`。
+   - Matrix：裡面有一個 `head`（header 節點）跟一個 `static` 的 `av`。
+   - `right` 鏈：照「列由小到大，同一列再行由小到大」排。
+   - `down` 鏈：照「行由小到大，同一行再列由小到大」排。
 
 2. 核心運算怎麼做：
-   - 拿節點跟還節點（GetNode / RetChain）：`GetNode` 先看 `av` 有沒有現成的，有就拿，沒有才 `new`。`RetChain` 是把整條串列一口氣接到 `av` 前面
-   - 接在尾端（Attach）：直接把新項接在最後面，係數是 0 就跳過。加減乘算出來的結果都是用它建出來的
-   - 排序插入（InsertTerm）：輸入的時候用。從頭找到對的位置（次方由大到小），如果遇到一樣的次方就把係數加起來，加完剛好變 0 就把那個節點拔掉還給 `av`
-   - 加法（`operator+`）：兩個指標各走一條串列，次方一樣就係數相加，不一樣就先取次方大的那個，走一遍就好
-   - 減法（`operator-`）：跟加法差不多，只是第二個多項式的項要先變號
-   - 乘法（`operator*`）：A 的每一項去乘整個 B，得到一個暫存多項式，再用加法加到結果裡
-   - 代入求值（Evaluate）：每一項都用 `pow(x, exp)` 算出來再加總
+   - 拿節點跟還節點（getNode / retNode）：`getNode` 先看 `av` 有沒有現成的，有就拿，沒有才 `new`；`retNode` 就是把節點掛回 `av`。`clear` 會把整個矩陣的節點（包含 header）全部還給 `av`。
+   - 新增節點（addNode）：把新節點接在 `right` 鏈的尾端，再用 `insertDown` 插進 `down` 鏈的正確位置。值是 0 就不存。
+   - 加法、減法（combine）：兩個矩陣的 `right` 鏈都是排好序的，所以像合併兩個排序好的串列，兩個指標一起往前走。同一個位置就把值相加，不同位置就先取比較前面的那個。減法其實就是「B 的值乘 -1 再相加」，所以我把加減合成一個函式，用 `sign`（1 或 -1）決定是加還是減。
+   - 轉置（Transpose）：沿著 `down` 鏈走（也就是一行一行走），把每個節點 (r, c) 變成 (c, r) 加進新矩陣。因為原本的「一行一行」剛好是轉置後的「一列一列」，所以順序不用再排。
+   - 乘法（`operator*`）：結果的第 (i, j) 項 = A 的第 i 列和 B 的第 j 行對應相乘再加起來。A 的第 i 列沿著 `right` 走，B 的第 j 行沿著 `down` 走，兩邊都是由小排到大，A 的行號和 B 的列號一樣才相乘，概念跟加法的合併一樣。
 
 3. 輸入輸出運算子：
-   - `operator>>`：先讀項數 $n$，再讀 $n$ 組（係數、次方），每讀一項就丟進 `InsertTerm`，所以不管怎麼亂輸都會自動排好、同次方也會自動合併
-   - `operator<<`：輸出成一般數學式，正負號、係數 1、常數項、一次項都有處理，不會印出怪怪的東西
+   - `operator>>`：先讀列數、行數、非零項數，再讀每一項的 (列, 行, 值)。每讀一項會先檢查位置有沒有超出範圍、順序有沒有照「列、行由小到大」，不對就印警告並忽略那一項。
+   - `operator<<`：印成完整的矩陣，有存節點的位置印值，沒有存的位置印 0。
 
 ---
 
@@ -36,282 +35,341 @@
 
 ```cpp
 #include <iostream>
-#include <cmath>
 using namespace std;
-struct Term {
-    int coef;
-    int exp;
-};
-template <class T>
-class ChainNode {
-public:
-    T data;
-    ChainNode<T>* link;
 
-    ChainNode() { link = 0; }
-    ChainNode(const T& e, ChainNode<T>* next = 0) {
-        data = e;
-        link = next;
-    }
+class Matrix;
+
+// 矩陣的一個節點 = 一個非零的項
+// right: 同一列的下一個節點(整條 right 鏈是「一列一列」的順序)
+// down : 同一行的下一個節點(整條 down 鏈是「一行一行」的順序)
+// 全部都是 public,比較好寫也比較好懂
+struct MatrixNode {
+    MatrixNode* down;
+    MatrixNode* right;
+    int row;
+    int col;
+    int value;
 };
-template <class T>
-class ChainIterator {
+
+class Matrix {
 private:
-    ChainNode<T>* current;
-public:
-    ChainIterator(ChainNode<T>* p = 0) { current = p; }
+    MatrixNode* head;               // header 節點:row、col 存矩陣的列數、行數
+    static MatrixNode* av;          // 可用空間串列 (available space list)
 
-    T& operator*() const { return current->data; }
-    T* operator->() const { return &(current->data); }
-    ChainIterator& operator++() {
-        current = current->link;
-        return *this;
-    }
-    ChainIterator operator++(int) {
-        ChainIterator old = *this;
-        current = current->link;
-        return old;
-    }
-    bool operator!=(const ChainIterator& r) const { return current != r.current; }
-    bool operator==(const ChainIterator& r) const { return current == r.current; }
-};
-
-template <class T>
-class Polynomial {
-private:
-    ChainNode<Term>* header;    
-    static ChainNode<Term>* av;   
-    ChainNode<Term>* GetNode() {
-        ChainNode<Term>* x;
-        if (av != 0) {
-            x = av;
-            av = av->link;
+    // 取得一個節點:av 有的話先拿,沒有才 new
+    static MatrixNode* getNode(int r, int c, int v) {
+        MatrixNode* p;
+        if (av != NULL) {
+            p = av;
+            av = av->right;
         } else {
-            x = new ChainNode<Term>;
+            p = new MatrixNode;
         }
-        return x;
+        p->row = r;
+        p->col = c;
+        p->value = v;
+        p->right = NULL;
+        p->down = NULL;
+        return p;
     }
-    void InitHeader() {
-        header = GetNode();
-        header->data.coef = 0;
-        header->data.exp = -1;
-        header->link = header; 
+
+    // 把一個節點還給 av
+    static void retNode(MatrixNode* p) {
+        p->right = av;
+        av = p;
     }
-    void RetChain() {
-        if (header != 0) {
-            ChainNode<Term>* last = header;
-            while (last->link != header)
-                last = last->link;
-            last->link = av;
-            av = header;
-            header = 0;
+
+    // 把整個矩陣的節點(包含 header)全部還給 av
+    void clear() {
+        if (head == NULL) return;
+        MatrixNode* cur = head->right;
+        while (cur != head) {
+            MatrixNode* next = cur->right;
+            retNode(cur);
+            cur = next;
         }
+        retNode(head);
+        head = NULL;
     }
-    void Attach(ChainNode<Term>*& last, int c, int e) {
-        if (c == 0) return;
-        ChainNode<Term>* p = GetNode();
-        p->data.coef = c;
-        p->data.exp = e;
-        p->link = header;   
-        last->link = p;
-        last = p;
+
+    // 建立一個 r x c 的空矩陣(只有 header,right 和 down 都指向自己)
+    void init(int r, int c) {
+        head = getNode(r, c, 0);
+        head->right = head;
+        head->down = head;
     }
-    void InsertTerm(int c, int e) {
-        if (c == 0) return;
 
-        ChainNode<Term>* prev = header;
-        ChainNode<Term>* cur = header->link;
-
-        while (cur != header && cur->data.exp > e) {
+    // 把 node 插進 down 鏈,順序是「先比行,再比列」
+    void insertDown(MatrixNode* node) {
+        MatrixNode* prev = head;
+        MatrixNode* cur = head->down;
+        while (cur != head) {
+            if (cur->col > node->col || (cur->col == node->col && cur->row > node->row))
+                break;
             prev = cur;
-            cur = cur->link;
+            cur = cur->down;
         }
+        prev->down = node;
+        node->down = cur;
+    }
 
-        if (cur != header && cur->data.exp == e) {
-            cur->data.coef += c;
-            if (cur->data.coef == 0) {
-                prev->link = cur->link;
-                cur->link = av;
-                av = cur;
-            }
-        } else {
-            ChainNode<Term>* p = GetNode();
-            p->data.coef = c;
-            p->data.exp = e;
-            p->link = cur;
-            prev->link = p;
+    // 在 right 鏈的尾端(last 後面)接一個新節點,同時也要插進 down 鏈
+    // 值是 0 就不用存
+    // 注意:一定要照「列、行由小到大」的順序呼叫
+    void addNode(MatrixNode*& last, int r, int c, int v) {
+        if (v == 0) return;
+        MatrixNode* node = getNode(r, c, v);
+        last->right = node;
+        node->right = head;         // 最後一個節點要接回 header
+        last = node;
+        insertDown(node);
+    }
+
+    // 複製另一個矩陣的內容(建構子和 = 都會用到)
+    void copyFrom(const Matrix& a) {
+        init(a.head->row, a.head->col);
+        MatrixNode* last = head;
+        MatrixNode* cur = a.head->right;
+        while (cur != a.head) {
+            addNode(last, cur->row, cur->col, cur->value);
+            cur = cur->right;
         }
+    }
+
+    // 找第 r 列的第一個節點,那一列全是 0 的話回傳 head
+    MatrixNode* firstInRow(int r) const {
+        MatrixNode* p = head->right;
+        while (p != head && p->row < r)
+            p = p->right;
+        if (p != head && p->row == r) return p;
+        return head;
+    }
+
+    // 找第 c 行的第一個節點,那一行全是 0 的話回傳 head
+    MatrixNode* firstInCol(int c) const {
+        MatrixNode* p = head->down;
+        while (p != head && p->col < c)
+            p = p->down;
+        if (p != head && p->col == c) return p;
+        return head;
+    }
+
+    // 加法和減法共用:sign 是 1 就是 A + B,是 -1 就是 A - B
+    Matrix combine(const Matrix& b, int sign) const {
+        if (head->row != b.head->row || head->col != b.head->col) {
+            cout << "維度不同，不能做加減！" << endl;
+            return Matrix(0, 0);
+        }
+        Matrix res(head->row, head->col);
+        MatrixNode* last = res.head;
+        MatrixNode* p = head->right;
+        MatrixNode* q = b.head->right;
+
+        // 兩條 right 鏈都是由小排到大,像合併兩個排序好的串列
+        while (p != head && q != b.head) {
+            if (p->row < q->row || (p->row == q->row && p->col < q->col)) {
+                // p 的位置比較前面,B 在這個位置是 0
+                res.addNode(last, p->row, p->col, p->value);
+                p = p->right;
+            } else if (q->row < p->row || (q->row == p->row && q->col < p->col)) {
+                // q 的位置比較前面,A 在這個位置是 0
+                res.addNode(last, q->row, q->col, sign * q->value);
+                q = q->right;
+            } else {
+                // 同一個位置,兩個值相加(或相減)
+                res.addNode(last, p->row, p->col, p->value + sign * q->value);
+                p = p->right;
+                q = q->right;
+            }
+        }
+        // 其中一邊走完了,把另一邊剩下的接上去
+        while (p != head) {
+            res.addNode(last, p->row, p->col, p->value);
+            p = p->right;
+        }
+        while (q != b.head) {
+            res.addNode(last, q->row, q->col, sign * q->value);
+            q = q->right;
+        }
+        return res;
     }
 
 public:
-    typedef ChainIterator<Term> iterator;
+    // 建構子
+    Matrix(int r = 0, int c = 0) {
+        init(r, c);
+    }
 
-    iterator Begin() const { return iterator(header->link); }
-    iterator End() const { return iterator(header); }
-    Polynomial() {
-        InitHeader();
+    // 複製建構子
+    Matrix(const Matrix& a) {
+        copyFrom(a);
     }
-    Polynomial(const Polynomial<T>& a) {
-        InitHeader();
-        ChainNode<Term>* last = header;
-        for (iterator it = a.Begin(); it != a.End(); ++it)
-            Attach(last, it->coef, it->exp);
-    }
-    const Polynomial<T>& operator=(const Polynomial<T>& a) {
+
+    // 指定運算子
+    Matrix& operator=(const Matrix& a) {
         if (this != &a) {
-            RetChain();
-            InitHeader();
-            ChainNode<Term>* last = header;
-            for (iterator it = a.Begin(); it != a.End(); ++it)
-                Attach(last, it->coef, it->exp);
+            clear();
+            copyFrom(a);
         }
         return *this;
     }
-    ~Polynomial() {
-        RetChain();
-    }
-    Polynomial<T> operator+(const Polynomial<T>& b) const {
-        Polynomial<T> c;
-        ChainNode<Term>* last = c.header;
-        iterator pa = Begin();
-        iterator pb = b.Begin();
 
-        while (pa != End() && pb != b.End()) {
-            if (pa->exp == pb->exp) {
-                int sum = pa->coef + pb->coef;
-                c.Attach(last, sum, pa->exp);
-                ++pa;
-                ++pb;
-            } else if (pa->exp > pb->exp) {
-                c.Attach(last, pa->coef, pa->exp);
-                ++pa;
-            } else {
-                c.Attach(last, pb->coef, pb->exp);
-                ++pb;
+    // 解構子
+    ~Matrix() {
+        clear();
+    }
+
+    // A + B
+    Matrix operator+(const Matrix& b) const {
+        return combine(b, 1);
+    }
+
+    // A - B
+    Matrix operator-(const Matrix& b) const {
+        return combine(b, -1);
+    }
+
+    // 轉置:原本的 (r, c) 變成 (c, r)
+    // 沿著 down 走(一行一行),剛好就是轉置後「一列一列」的順序
+    Matrix Transpose() const {
+        Matrix res(head->col, head->row);
+        MatrixNode* last = res.head;
+        MatrixNode* cur = head->down;
+        while (cur != head) {
+            res.addNode(last, cur->col, cur->row, cur->value);
+            cur = cur->down;
+        }
+        return res;
+    }
+
+    // A * B:結果的 (i, j) = A 的第 i 列 和 B 的第 j 行 對應相乘再相加
+    Matrix operator*(const Matrix& b) const {
+        if (head->col != b.head->row) {
+            cout << "維度不符合，不能相乘！" << endl;
+            return Matrix(0, 0);
+        }
+        Matrix res(head->row, b.head->col);
+        MatrixNode* last = res.head;
+
+        for (int i = 0; i < head->row; i++) {
+            MatrixNode* rowStart = firstInRow(i);
+            if (rowStart == head) continue;             // A 的這一列全是 0,結果也全是 0
+
+            for (int j = 0; j < b.head->col; j++) {
+                MatrixNode* pa = rowStart;              // 沿著 right 走 A 的第 i 列(行號由小到大)
+                MatrixNode* pb = b.firstInCol(j);       // 沿著 down 走 B 的第 j 行(列號由小到大)
+                int sum = 0;
+
+                // A 的行號要和 B 的列號一樣才能相乘
+                while (pa != head && pa->row == i && pb != b.head && pb->col == j) {
+                    if (pa->col < pb->row) {
+                        pa = pa->right;
+                    } else if (pa->col > pb->row) {
+                        pb = pb->down;
+                    } else {
+                        sum += pa->value * pb->value;
+                        pa = pa->right;
+                        pb = pb->down;
+                    }
+                }
+                res.addNode(last, i, j, sum);           // sum 是 0 的話 addNode 會自己跳過
             }
         }
-        while (pa != End()) {
-            c.Attach(last, pa->coef, pa->exp);
-            ++pa;
-        }
-        while (pb != b.End()) {
-            c.Attach(last, pb->coef, pb->exp);
-            ++pb;
-        }
-        return c;
+        return res;
     }
-    Polynomial<T> operator-(const Polynomial<T>& b) const {
-        Polynomial<T> c;
-        ChainNode<Term>* last = c.header;
-        iterator pa = Begin();
-        iterator pb = b.Begin();
 
-        while (pa != End() && pb != b.End()) {
-            if (pa->exp == pb->exp) {
-                int diff = pa->coef - pb->coef;
-                c.Attach(last, diff, pa->exp);
-                ++pa;
-                ++pb;
-            } else if (pa->exp > pb->exp) {
-                c.Attach(last, pa->coef, pa->exp);
-                ++pa;
-            } else {
-                c.Attach(last, -(pb->coef), pb->exp); 
-                ++pb;
-            }
-        }
-        while (pa != End()) {
-            c.Attach(last, pa->coef, pa->exp);
-            ++pa;
-        }
-        while (pb != b.End()) {
-            c.Attach(last, -(pb->coef), pb->exp);
-            ++pb;
-        }
-        return c;
-    }
-    Polynomial<T> operator*(const Polynomial<T>& b) const {
-        Polynomial<T> result;
-        for (iterator pa = Begin(); pa != End(); ++pa) {
-            Polynomial<T> temp;
-            ChainNode<Term>* last = temp.header;
-            for (iterator pb = b.Begin(); pb != b.End(); ++pb) {
-                temp.Attach(last, pa->coef * pb->coef, pa->exp + pb->exp);
-            }
-            result = result + temp;
-        }
-        return result;
-    }
-    float Evaluate(float x) const {
-        float sum = 0;
-        for (iterator it = Begin(); it != End(); ++it) {
-            sum = sum + it->coef * pow(x, it->exp);
-        }
-        return sum;
-    }
-    friend istream& operator>>(istream& is, Polynomial<T>& x) {
-        x.RetChain();
-        x.InitHeader();
+    // 輸入:先輸入 列數 行數 非零項數,再輸入每一項的 (列 行 值)
+    // 要照「列由小到大,同一列再行由小到大」的順序輸入
+    friend istream& operator>>(istream& is, Matrix& m) {
+        m.clear();
+        int rows = 0, cols = 0, n = 0;
+        is >> rows >> cols >> n;
+        m.init(rows, cols);
 
-        int n;
-        is >> n;
+        MatrixNode* last = m.head;
         for (int i = 0; i < n; i++) {
-            int c, e;
-            is >> c >> e;
-            x.InsertTerm(c, e);
+            int r, c, v;
+            is >> r >> c >> v;
+            if (r < 0 || r >= rows || c < 0 || c >= cols) {
+                cout << "位置超出範圍，忽略這一項！" << endl;
+                continue;
+            }
+            if (last != m.head && (r < last->row || (r == last->row && c <= last->col))) {
+                cout << "請依照列、行由小到大輸入，忽略這一項！" << endl;
+                continue;
+            }
+            m.addNode(last, r, c, v);
         }
         return is;
     }
-    friend ostream& operator<<(ostream& os, const Polynomial<T>& x) {
-        if (x.Begin() == x.End()) {
-            os << "0";
-            return os;
-        }
 
-        bool first = true; 
-        for (iterator it = x.Begin(); it != x.End(); ++it) {
-            int c = it->coef;
-            int e = it->exp;
-            if (first) {
-                if (c < 0) os << "-";
-            } else {
-                if (c < 0) os << " - ";
-                else os << " + ";
+    // 輸出:印成完整的矩陣,沒有存的位置就印 0
+    friend ostream& operator<<(ostream& os, const Matrix& m) {
+        MatrixNode* cur = m.head->right;
+        for (int i = 0; i < m.head->row; i++) {
+            for (int j = 0; j < m.head->col; j++) {
+                if (cur != m.head && cur->row == i && cur->col == j) {
+                    os << cur->value << " ";
+                    cur = cur->right;
+                } else {
+                    os << "0 ";
+                }
             }
-            int absC = c;
-            if (c < 0) absC = -c;
-            if (e == 0) {
-                os << absC;
-            } else {
-                if (absC != 1) os << absC;
-                os << "x";
-                if (e != 1) os << "^" << e;
-            }
-
-            first = false;
+            os << endl;
         }
         return os;
     }
 };
-template <class T>
-ChainNode<Term>* Polynomial<T>::av = 0;
+
+// static 成員要在外面初始化
+MatrixNode* Matrix::av = NULL;
 
 int main() {
-    Polynomial<int> p1, p2;
-    cout << "請輸入多項式 P1 (格式: 項數 n c1 e1 c2 e2 ...): ";
-    cin >> p1;
-    cout << "請輸入多項式 P2 (格式: 項數 n c1 e1 c2 e2 ...): ";
-    cin >> p2;
-    cout << "\nP1 = " << p1 << endl;
-    cout << "P2 = " << p2 << endl;
-    Polynomial<int> pAdd = p1 + p2;
-    Polynomial<int> pSub = p1 - p2;
-    Polynomial<int> pMul = p1 * p2;
-    cout << "P1 + P2 = " << pAdd << endl;
-    cout << "P1 - P2 = " << pSub << endl;
-    cout << "P1 * P2 = " << pMul << endl;
-    float x = 2.0f;
-    cout << "P1(" << x << ") = " << p1.Evaluate(x) << endl;
+    Matrix A, B;
+    int choice;
+
+    cout << "Enter A (rows cols n, then r c v):" << endl;
+    cin >> A;
+    cout << "Enter B (rows cols n, then r c v):" << endl;
+    cin >> B;
+
+    while (true) {
+        cout << "\n1. A + B" << endl;
+        cout << "2. A - B" << endl;
+        cout << "3. A * B" << endl;
+        cout << "4. Transpose" << endl;
+        cout << "5. Show A and B" << endl;
+        cout << "0. Exit" << endl;
+        cout << "Choose: ";
+        if (!(cin >> choice)) break;
+
+        if (choice == 0) {
+            break;
+        }
+
+        switch (choice) {
+        case 1:
+            cout << (A + B);
+            break;
+        case 2:
+            cout << (A - B);
+            break;
+        case 3:
+            cout << (A * B);
+            break;
+        case 4:
+            cout << "A Transpose:\n" << A.Transpose();
+            cout << "B Transpose:\n" << B.Transpose();
+            break;
+        case 5:
+            cout << "A:\n" << A;
+            cout << "B:\n" << B;
+            break;
+        default:
+            cout << "Invalid choice!" << endl;
+            break;
+        }
+    }
     return 0;
 }
 ```
@@ -322,20 +380,23 @@ int main() {
 
 ### 時間複雜度
 
-設多項式 $A$ 有 $m$ 個非零項，多項式 $B$ 有 $n$ 個非零項：
+設矩陣 $A$ 有 $R_a$ 列、$m$ 個非零項，矩陣 $B$ 有 $C_b$ 行、$n$ 個非零項，$k$ 是運算結果的非零項數：
 
-- **加法（`operator+`）：** 兩個指標各走一條串列，最多走 $m + n$ 次。每次 `Attach` 都是直接接在尾巴，一步就好，所以是 **$O(m + n)$**
-- **減法（`operator-`）：** 跟加法一樣，**$O(m + n)$**
-- **乘法（`operator*`）：** A 的每一項都要先做出一個 $n$ 項的暫存多項式，再跟目前的結果相加。做到第 $i$ 項時，結果最多有 $i \cdot n$ 項，相加加上指定（複製）都要把這麼多節點走過一遍，全部加起來是 $\sum_{i=1}^{m} i \cdot n$，最壞情況是 **$O(m^2 \cdot n)$**。
-- **輸入（`operator>>`）：** 每讀一項就呼叫一次 `InsertTerm`，每次最差要把整條串列走完，輸入 $k$ 項大概是 **$O(k^2)$**
-- **代入求值（`Evaluate`）：** 每一項算一次乘冪，**$O(m)$**
-- **回收節點（`RetChain`）：** 要先走到最後一個節點才能接到 `av`，所以是 **$O(m)$**
+- **新增節點（`addNode`）：** 接在 `right` 鏈尾端是一步，但 `insertDown` 每次都要從 header 開始沿著 `down` 鏈找位置，最壞要走完目前所有節點，所以建一個有 $k$ 個節點的矩陣總共是 **$O(k^2)$**。這也是下面幾項的主要成本。
+- **加法、減法（`combine`）：** 兩個指標走完兩條 `right` 鏈是 $O(m + n)$，但是結果每個節點都要用 `addNode`，所以整體是 **$O((m + n)^2)$**。
+- **轉置（`Transpose`）：** 走一遍 `down` 鏈是 $O(m)$，加上 `addNode` 的成本，整體是 **$O(m^2)$**。
+- **乘法（`operator*`）：** 結果有 $R_a \times C_b$ 個位置要算。每個位置要找 B 那一行的起點（最壞 $O(n)$），再做一次合併走訪（最壞 $O(m + n)$），所以是 $O(R_a \cdot C_b \cdot (m + n))$，再加上結果用 `addNode` 建出來的 $O(k^2)$。
+- **輸入（`operator>>`）：** 輸入 $k$ 項，每項都要 `insertDown`，最壞 **$O(k^2)$**。
+- **輸出（`operator<<`）：** 要把每個位置都印出來，是 **$O(\text{列數} \times \text{行數})$**。
+- **複製、解構：** 複製是把每個節點用 `addNode` 加一遍，**$O(m^2)$**；解構（`clear`）只要走一遍 `right` 鏈，**$O(m)$**。
+
+這份程式為了好懂，`down` 鏈每次都從 header 開始找位置，所以有平方的成本。如果想再快一點，可以像課本一樣，為每一行再多準備一個 header 節點，這樣新節點可以直接接在那一行的尾端，就不用每次從頭找。
 
 ### 空間複雜度
 
-- **動態空間：** 只幫係數不是 0 的項開節點，再加一個 header，所以是 **$O(m + n)$**
-- **節點重複利用：** 釋放的節點不會馬上 `delete`，而是掛到 `av`，下次直接拿來用，少做很多次 `new`。乘法會一直建暫存多項式又丟掉，這招特別有用
-- **跟陣列版比：** 鏈結版不用像陣列那樣容量滿了就整塊搬走，但每個節點多一個指標，而且記憶體不是連續的，算是用多一點空間換比較有彈性
+- **節點空間：** 只幫非零項開節點，再加一個 header，所以一個矩陣是 **$O(m)$**。二維陣列則是 $O(\text{列數} \times \text{行數})$，所以越稀疏省越多。
+- **節點重複利用：** 被釋放的節點會掛到 `av`，下次要用直接拿，不用再 `new`。像加減乘每次都會產生一個新矩陣、算完又丟掉，這樣就會一直重複使用同一批節點。
+- **代價：** 每個節點除了資料還多存兩個指標，所以如果矩陣其實很滿（大部分都不是 0），用鏈結反而比陣列更浪費。
 
 ---
 
@@ -343,94 +404,98 @@ int main() {
 
 ### 測試案例
 
-| 測試案例 | 多項式 $P_1(x)$ | 多項式 $P_2(x)$ | 測試功能 | 預期輸出 | 實際輸出 |
+| 測試案例 | 矩陣 $A$ | 矩陣 $B$ | 測試功能 | 預期輸出 | 實際輸出 |
 |:---|:---|:---|:---|:---|:---|
-| **測試一** | $3x^2 + 2x + 1$ | $2x^2 - 2x + 5$ | 加、減、乘、求值 ($x=2$) | 加：$5x^2 + 6$<br>減：$x^2 + 4x - 4$<br>乘：$6x^4 - 2x^3 + 13x^2 + 8x + 5$<br>求值：$12 + 4 + 1 = 17$ | `5x^2 + 6`<br>`x^2 + 4x - 4`<br>`6x^4 - 2x^3 + 13x^2 + 8x + 5`<br>`17` |
-| **測試二** | $x + 1$ | $x - 1$ | 相加、相減、相乘 | 加：$2x$<br>減：$2$<br>乘：$x^2 - 1$ | `2x`<br>`2`<br>`x^2 - 1` |
-| **測試三** | $2x^6 + x^2$（故意由小到大輸入） | $3x^8 + 2x^6$ | 輸入順序顛倒、同次項合併 | 加：$3x^8 + 4x^6 + x^2$<br>減：$-3x^8 + x^2$<br>乘：$6x^{14} + 4x^{12} + 3x^{10} + 2x^8$<br>求值：$128 + 4 = 132$ | `3x^8 + 4x^6 + x^2`<br>`-3x^8 + x^2`<br>`6x^14 + 4x^12 + 3x^10 + 2x^8`<br>`132` |
-| **測試四** | $4x^4 - 2x^2$ | $-4x^4 + 2x^2$ | 完全消掉 | 加：$0$<br>減：$8x^4 - 4x^2$ | `0`<br>`8x^4 - 4x^2` |
-| **測試五** | 輸入 $2x^2,\ 3x^2,\ 1$（同次方輸入兩次） | $2x^3,\ -2x^3$（輸入完剛好消掉） | 輸入時合併、輸入後變 0 | $P_1 = 5x^2 + 1$<br>$P_2 = 0$ | `5x^2 + 1`<br>`0` |
+| **測試一** | $\begin{bmatrix}1&0&2\\0&3&0\\4&0&0\end{bmatrix}$ | $\begin{bmatrix}0&5&0\\6&0&0\\0&0&7\end{bmatrix}$ | 加、減、乘、轉置 | 加：$\begin{bmatrix}1&5&2\\6&3&0\\4&0&7\end{bmatrix}$<br>減：$\begin{bmatrix}1&-5&2\\-6&3&0\\4&0&-7\end{bmatrix}$<br>乘：$\begin{bmatrix}0&5&14\\18&0&0\\0&20&0\end{bmatrix}$<br>$A^T$：$\begin{bmatrix}1&0&4\\0&3&0\\2&0&0\end{bmatrix}$ | 加：`1 5 2 / 6 3 0 / 4 0 7`<br>減：`1 -5 2 / -6 3 0 / 4 0 -7`<br>乘：`0 5 14 / 18 0 0 / 0 20 0`<br>$A^T$：`1 0 4 / 0 3 0 / 2 0 0` |
+| **測試二** | $\begin{bmatrix}1&0&2\\0&3&0\end{bmatrix}$ ($2 \times 3$) | $\begin{bmatrix}0&4\\5&0\\6&7\end{bmatrix}$ ($3 \times 2$) | 不是方陣的乘法、轉置 | 乘：$\begin{bmatrix}12&18\\15&0\end{bmatrix}$<br>$A^T$：$\begin{bmatrix}1&0\\0&3\\2&0\end{bmatrix}$<br>$B^T$：$\begin{bmatrix}0&5&6\\4&0&7\end{bmatrix}$ | 乘：`12 18 / 15 0`<br>$A^T$：`1 0 / 0 3 / 2 0`<br>$B^T$：`0 5 6 / 4 0 7` |
+| **測試三** | $\begin{bmatrix}1&2\\0&3\end{bmatrix}$ | $\begin{bmatrix}-1&-2\\0&-3\end{bmatrix}$ | 相加剛好全消掉、相減 | 加：全是 0<br>減：$\begin{bmatrix}2&4\\0&6\end{bmatrix}$ | 加：`0 0 / 0 0`<br>減：`2 4 / 0 6` |
+| **測試四** | $2 \times 3$ | $2 \times 2$ | 維度不合 | 加減：印「維度不同」<br>乘：印「維度不符合」 | `維度不同，不能做加減！`<br>`維度不符合，不能相乘！` |
+| **測試五** | 全是 0 的 $2 \times 2$（非零項數 0） | $\begin{bmatrix}1&0\\0&1\end{bmatrix}$ | 空矩陣的運算 | 乘：全是 0<br>加：$\begin{bmatrix}1&0\\0&1\end{bmatrix}$ | 乘：`0 0 / 0 0`<br>加：`1 0 / 0 1` |
+| **測試六** | 輸入 `(1,1,5)`、`(0,0,1)`、`(9,9,9)` 的 $2 \times 2$ | （不影響） | 輸入檢查 | 順序不對的、超出範圍的都被忽略並提示，$A$ 只剩 $(1,1)=5$ | 印出兩行警告，$A$ 顯示 `0 0 / 0 5` |
 
 ### 編譯與執行指令
 
 ```shell
-$ g++ -std=c++17 -o polynomial homework3.cpp
-$ ./polynomial
-請輸入多項式 P1 (格式: 項數 n c1 e1 c2 e2 ...): 2 1 2 2 6
-請輸入多項式 P2 (格式: 項數 n c1 e1 c2 e2 ...): 2 2 6 3 8
+$ g++ -std=c++17 -o matrix homework4.cpp
+$ ./matrix
+Enter A (rows cols n, then r c v):
+3 3 4
+0 0 1
+0 2 2
+1 1 3
+2 0 4
+Enter B (rows cols n, then r c v):
+3 3 3
+0 1 5
+1 0 6
+2 2 7
 
-P1 = 2x^6 + x^2
-P2 = 3x^8 + 2x^6
-P1 + P2 = 3x^8 + 4x^6 + x^2
-P1 - P2 = -3x^8 + x^2
-P1 * P2 = 6x^14 + 4x^12 + 3x^10 + 2x^8
-P1(2) = 132
+1. A + B
+2. A - B
+3. A * B
+4. Transpose
+5. Show A and B
+0. Exit
+Choose: 1
+1 5 2 
+6 3 0 
+4 0 7 
+
+（中間選單省略）
+Choose: 3
+0 5 14 
+18 0 0 
+0 20 0 
 ```
 
 ## 結論
 
-1. **功能都能正常跑：** 輸入、排序、合併同次項、加減乘、求值都算得對，係數變 0 的項也會被拿掉，輸出也是一般數學式的樣子
-2. **鏈結串列加節點回收：** 用環狀串列加 header 節點，空的多項式也不用另外判斷；再配上 `av` 讓節點重複使用，少了很多 `new`
+1. **功能都能正常跑：** 加、減、乘、轉置、輸入輸出都算得對，維度不合的時候會提示而不是亂算，結果剛好變成 0 的位置也不會留下多餘的節點。
+2. **稀疏矩陣的好處：** 只幫非零項開節點，矩陣越稀疏越省空間；搭配 `av` 讓節點重複使用，運算時一直產生又丟掉的暫存矩陣不用一直 `new`。
+3. **有可以再改進的地方：** `down` 鏈每次都從 header 開始找位置，所以建矩陣的成本是平方。如果每一行多一個 header 節點，就可以更快。
 
 ---
 
 ## 申論及開發報告
 
-### 多項式物件導向實作差異
+### 稀疏矩陣實作差異
 
 #### 1. 記憶體管理
 
-- **陣列版（Array of Terms）：**
-  用 `Term*` 動態陣列存非零項，容量不夠就要自己擴充，而且擴充時要把整個陣列複製到新的地方。要刪掉中間某一項的話，後面的項目還得全部往前移
-- **環狀鏈結版（Circular Linked List）：**
-  一個項就是一個節點，新增或刪除只要改指標，不用搬其他項目。這次多加了 header 節點跟 `av`，節點用完不還給系統而是留著下次用，像乘法這種一直建暫存多項式的運算就很划算
+- **二維陣列版（Array）：**
+  直接開 `int a[列][行]`，寫起來最簡單，要什麼位置直接 `a[i][j]`。但是一個 $1000 \times 1000$ 的矩陣裡面如果只有幾十個非零項，也要開一百萬格，大部分都是 0，浪費很多記憶體。
+- **鏈結版（Linked List）：**
+  只幫非零項開節點，用多少開多少。代價是要存值之外還要多存列號、行號跟兩個指標，而且找某個位置要一個一個走過去，不能像陣列一樣直接跳過去。
 
-#### 2. 深層複製
-我覺得這題最大的麻煩就是指標。類別裡的節點都是自己 `new` 出來的，如果沒寫 **Copy Constructor**、**Assignment Operator（`operator=`）** 跟 **Destructor**，編譯器預設的淺層複製只會把 `header` 這個指標抄過去而已
-結果兩個多項式抓著同一條串列，其中一個被解構、節點被回收之後，另一個就變成指著已經被回收的節點，程式很容易直接當掉。所以這三個一定要一起寫（Rule of Three），複製的時候是把每個節點重新 `Attach` 一遍，不是只抄指標
+#### 2. 為什麼要兩條鏈（`right` 和 `down`）
 
-#### 3. 輸出格式化
+一開始我以為只要 `right` 一條就夠了，後來發現有些事情只用 `right` 做起來很麻煩：
 
-- **正負號問題：** 第一項是負的就印 `-`，後面的項正的接 ` + `、負的接 ` - `，而且係數要先取絕對值，不然會印出 `+ -3x` 這種很奇怪的東西
-- **係數是 1：** 次方大於 0 的時候，係數剛好是 1 就不要印 1，只印 `x^2`
-- **次方是 0 跟 1：** 一次方不能印 `^1`，常數項（次方 0）只印數字、不能有 `x`
-- **剛好消光：** 兩個式子相減全部消掉時，串列裡只剩 header，這時候要印一個 `0`，不然畫面會一片空白，會以為程式壞了
+- **轉置：** 轉置之後的「一列」就是原本的「一行」，所以要沿著 `down` 走，才能照轉置後的順序一個一個加進新矩陣。
+- **乘法：** B 的「一行」要拿來跟 A 的「一列」做對應相乘，沿著 `down` 走就能直接取到 B 的第 j 行，不用另外轉置 B。
+- **加減法、輸出：** 只需要 `right` 就夠了。
 
-#### 4. 輸入順序處理
+所以每個節點同時在兩條鏈上，`addNode` 才會一個節點先接到 `right` 尾端，再用 `insertDown` 插進 `down`。
 
-- **程式碼差異：**
-  - **沒排序的版本（只用 Attach 接在尾巴）：**
-    輸入的項目不管次方大小，直接接在串列最後面
-    ```cpp
-    ChainNode<Term>* last = x.header;
-    for (int i = 0; i < n; i++) {
-        int c, e;
-        is >> c >> e;
-        x.Attach(last, c, e);
-    }
-    ```
-  - **有排序的版本（InsertTerm）：**
-    每讀一項就從 header 開始找位置，次方由大到小，遇到一樣的次方就把係數加起來
-    ```cpp
-    for (int i = 0; i < n; i++) {
-        int c, e;
-        is >> c >> e;
-        x.InsertTerm(c, e);
-    }
-    ```
+#### 3. 深層複製
 
-- **執行結果比較：**
+這題最容易出事的又是指標。矩陣的節點都是自己 `new` 出來的，如果沒有寫 **Copy Constructor**、**Assignment Operator（`operator=`）** 跟 **Destructor**，預設的淺層複製只會把 `head` 指標抄一份。兩個矩陣抓著同一串節點，其中一個被解構、節點被回收之後，另一個就指到已經被回收的節點，會出錯甚至當掉。所以這三個一定要一起寫（Rule of Three）。我另外把「複製內容」寫成 `copyFrom`，讓複製建構子跟 `operator=` 共用，就不會寫兩份一樣的程式碼。
 
-| 比較項目 | 沒排序（Attach） | 有排序（InsertTerm） |
+#### 4. 輸入檢查
+
+`addNode` 是直接把新節點接在 `right` 鏈的尾端，所以一定要照「列、行由小到大」的順序輸入，不然 `right` 鏈就不是排好的，後面的輸出、加減法都會出錯。為了避免這個問題，我在 `operator>>` 加了檢查：
+
+| 比較項目 | 沒有檢查 | 有檢查 |
 |:---|:---|:---|
-| **測試輸入** | P1：`2 1 2 2 6`（次方由小到大）<br>P2：`2 2 6 3 8` | P1：`2 1 2 2 6`<br>P2：`2 2 6 3 8` |
-| **P1 + P2 結果** | `2x^6 + 3x^8 + x^2 + 2x^6`（四項，完全沒合併） | `3x^8 + 4x^6 + x^2` |
-| **對加減法的影響** | **算錯**。雙指標的做法本來就假設兩邊都是降冪，沒排序就對不到同次方的項。 | **算對**。雙指標一路走下去就能正確合併 |
-| **對乘法的影響** | 乘法是靠加法累加的，所以也跟著錯。 | 結果正確，而且已經排好 |
-| **輸入的成本** | $O(k)$ | $O(k^2)$（多花一點時間，換來正確） |
+| **測試輸入** | `2 2 2`，`(1,1,5)`、`(0,0,1)`（順序顛倒） | 同左 |
+| **處理方式** | 照輸入順序接在尾端，`right` 鏈變成 (1,1) → (0,0)，不是排好的 | 發現 (0,0) 在 (1,1) 前面，印出警告並忽略 |
+| **顯示 A** | `0 0 / 0 5`（(0,0) 的 1 不見了，使用者完全不知道為什麼） | `0 0 / 0 5`，而且有提示 `請依照列、行由小到大輸入，忽略這一項！` |
+| **對後續運算的影響** | 鏈本身已經亂掉，後面的加減法、輸出都可能算錯 | 鏈一定是排好的，運算結果可靠 |
+
+這個設計是犧牲一點彈性（一定要照順序輸入）來換簡單，如果想要什麼順序都能輸入，可以像上次的多項式一樣，改成「依位置排序插入」，只是 `right` 鏈也要像 `down` 鏈一樣用搜尋的方式插入。
 
 #### 5. 心得總結
 
-剛開始的時候我想得很簡單，覺得輸入的項目一個一個接在串列後面就好。結果測試的時候隨便輸入了次方由小到大的多項式，加法跟減法的結果直接全部亂掉，同次方的項也沒有合併。後來才發現是雙指標本來就假設兩邊都是降冪，問題其實出在輸入。所以我另外寫了 `InsertTerm`，讓輸入的時候就先排好、順便合併，後面的運算就不用再擔心順序了。
-另外環狀鏈結加 header 節點再加上 `av` 回收，一開始整個卡住，像是 `RetChain` 要把整圈接到 `av` 前面，一個不小心就會斷掉。不過寫完之後覺得 header 節點還蠻方便的，空的跟不空的串列可以用同一套寫法，省掉很多特判。最後加、減、乘、求值跟輸出都測試成功。
+一開始我覺得稀疏矩陣就是把非零的存起來而已，真的寫了才發現指標比想像中多。每個節點要接兩條鏈，一個沒接好，輸出就缺東西，或是整個程式直接卡住。我印象最深的是 `addNode` 必須照順序呼叫，我自己測試的時候不小心把輸入順序打反，印出來的矩陣少了一個數字，卻也沒有任何錯誤訊息，花了一段時間才發現是 `right` 鏈沒排好，所以後來才加了輸入檢查。
 
+另外加法跟減法一開始我寫了兩份幾乎一樣的程式，後來發現減法就是把 B 的值乘 -1，所以合成一個 `combine`，程式短很多，也比較不容易寫錯。乘法則是想到「A 的一列配 B 的一行」其實就是兩條排好序的鏈合併，跟加法的概念一樣，這樣就比較好懂。雖然最後效率不是最好（`insertDown` 每次都從頭找），但每個函式都能清楚說出它在做什麼，測試也都過了。
